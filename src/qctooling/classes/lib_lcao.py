@@ -6,7 +6,7 @@ from scipy.linalg import sqrtm
 from typing import Literal, List, Union, Tuple, Protocol
 
 from .lib_xyz import Xyz, elements
-from ..intor import overlap, kinetic, nuclear
+from ..intor import overlap, kinetic, nuclear, position
 
 l2orb = ["s", "p", "d", "f", "g"]
 cs = {
@@ -151,6 +151,10 @@ class Wfn:
     @cached_property
     def sqrtS_inv(self) -> npt.NDArray[np.float64]:
         return np.linalg.inv(self.sqrtS)
+
+    @cached_property
+    def position(self) -> npt.NDArray[np.float64]:
+        return position(self.xyz.coordinates, [b.asTuple for b in self.basis])
 
     @cached_property
     def density(self) -> Union[npt.NDArray[np.float64], Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]]:

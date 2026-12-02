@@ -360,16 +360,16 @@ def int1e(name: str, intenv: IntEnv, *, cart: bool = False) -> np.ndarray:
             di, dj = dims[i], dims[j]
             buf = np.zeros(ncomp * di * dj)
             fn(
-                buf,
-                None,
-                shls,
-                intenv.atm,
-                intenv.natm,
-                intenv.bas,
-                intenv.nbas,
-                intenv.env,
-                None,
-                None,
+                buf,                # *Output Buffer
+                None,               # *Void_p_dimensions
+                shls,               # *shells
+                intenv.atm,         # *atom configuration array (natm, 6) [CHARGE_OF, PTR_COORD, NUC_MOD_OF, PTR_ZETA, PTR_FRAC_CHARGE]
+                intenv.natm,        # int number atoms
+                intenv.bas,         # *basis array of (nbas, 8) [ATOM_OF, ANG_OF, NPRIM_OF, NCTR_OF, KAPPA_OF, PTR_EXP, PTR_COEFF]
+                intenv.nbas,        # int number basis groups
+                intenv.env,         # environment parameter in 1d array (including atom xyz, prim_coeffs, prim_exp)
+                None,               # something about optimization, idk
+                None,               # memory scratch area, apparently not needed here as none works, maybe self defines then
             )
             i0, j0 = ao_loc[i], ao_loc[j]
             for c in range(ncomp):
@@ -472,8 +472,26 @@ def nuclear(
     """AO electron-nucleus attraction matrix, charges from make_intenv."""
 @overload
 def nuclear(intenv: IntEnv, *, cart: bool = False) -> np.ndarray:
-    """Overlap from a prebuilt :class:`IntEnv`."""
+    """nuclear from a prebuilt :class:`IntEnv`."""
 @accepts_make_intenv
 def nuclear(intenv: IntEnv, *, cart: bool = False) -> np.ndarray:
     """AO electron-nucleus attraction matrix, charges from make_intenv."""
     return int1e("nuc", intenv, cart=cart)
+
+@overload
+def position(
+    coords: npt.ArrayLike,
+    shells: Sequence[Tuple[int,int,npt.ArrayLike,npt.ArrayLike]],
+    *,
+    charges: Optional[npt.ArrayLike] = None,
+    normalize: Optional[bool] = True,
+    cart: bool = False,
+) -> np.ndarray:
+    """AO position integral."""
+@overload
+def position(intenv: IntEnv, *, cart: bool = False) -> np.ndarray:
+    """position from a prebuilt :class:`IntEnv`."""
+@accepts_make_intenv
+def position(intenv: IntEnv, *, cart: bool = False) -> np.ndarray:
+    """AO position integral matrix S."""
+    return int1e("r", intenv, cart=cart)

@@ -4,7 +4,6 @@ import numpy.typing as npt
 from dataclasses import dataclass
 from enum import Enum
 from typing import Literal, Tuple, List, Any, Dict, Callable
-from pydantic import BaseModel
 
 from ..classes import Basis_grp, l2orb, Wfn, Xyz, State, Abs
 from ..util import eh2ev
