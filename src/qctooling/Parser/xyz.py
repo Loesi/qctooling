@@ -12,11 +12,11 @@ class XYZParser(ParserBase):
 
             n_atoms = int(f.readline().strip())
             comment = f.readline().strip()
-            elements = np.zeros(n_atoms, dtype=np.str_)
+            elements = []
             coordinates = np.zeros((n_atoms, 3))
             for i in range(n_atoms):
                 words = f.readline().split()
-                elements[i] = words[0]
+                elements.append(words[0])
                 coordinates[i] = np.array(words[1:], dtype=np.float64)
             self.logger.info(f"Read all {n_atoms} from file.")
 
@@ -24,4 +24,4 @@ class XYZParser(ParserBase):
             if not (tmp == "\n" or tmp == ""):
                 self.logger.error(f"Expected EOF but got {tmp} in {path}")
                 return None
-        return Xyz(elements, coordinates)
+        return Xyz(np.array(elements), coordinates)
