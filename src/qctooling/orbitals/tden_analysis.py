@@ -18,7 +18,7 @@ def tden_analysis_AO(wfn: Wfn, states: Sequence[Excited_State]) -> npt.NDArray:
     """Build AO omega matrices using Löwdin partitioning (formula 2)."""
     omegas = np.zeros(shape=(len(states), states[0].n_spin_states(), wfn.n_orb, wfn.n_orb), dtype=np.float64)
     for i, spin_states in enumerate(states):
-        for j, tdens in enumerate(spin_states.get_AO_Tdens(wfn)):
+        for j, tdens in enumerate(spin_states.ao_transition_density(wfn)):
             omegas[i,j] = np.square(wfn.sqrtS @ tdens @ wfn.sqrtS)
 
     return omegas

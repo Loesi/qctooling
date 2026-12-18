@@ -4,7 +4,7 @@ from typing import Tuple, List
 from ..classes import Wfn, Excited_State
 
 def generate_NTOs(wfn: Wfn, state: Excited_State) -> Wfn:
-    T_mats = state.get_MO_Tdens(wfn)
+    T_mats = state.mo_transition_density(wfn)
     C_nto = np.zeros((len(T_mats), *wfn.c.shape[1:]))
     E_nto = np.zeros((len(T_mats), *wfn.e.shape[1:]))
     O_nto = np.zeros(E_nto.shape)

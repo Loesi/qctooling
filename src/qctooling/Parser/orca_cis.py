@@ -4,11 +4,11 @@ import numpy as np
 import numpy.typing as npt
 
 from .parserBase import ParserBase
-from ..classes import CIstate
+from ..classes import CI_State
 from ..util import catch_errors
 
 @catch_errors
-def parse_cis(file_path: pathlib.Path, logger: logging.Logger) -> List[CIstate]:
+def parse_cis(file_path: pathlib.Path, logger: logging.Logger) -> List[CI_State]:
     with file_path.open("rb") as f:
         info = struct.unpack("i"*9, f.read(4*9))
         n_trans = info[0]
@@ -24,7 +24,7 @@ def parse_cis(file_path: pathlib.Path, logger: logging.Logger) -> List[CIstate]:
 
         nvals_a, nvals_b = NDA * NAA, NDB * NAB
 
-        states: List[CIstate] = []
+        states: List[CI_State] = []
         for i in range(n_trans):
             _, _, m, _, r, _ = struct.unpack("i"*6, f.read(4*6))
             e, _ = struct.unpack("dd", f.read(8*2))
@@ -40,7 +40,7 @@ def parse_cis(file_path: pathlib.Path, logger: logging.Logger) -> List[CIstate]:
                     np.array(struct.unpack("d"*nvals_a, f.read(nvals_a * 8))).reshape(NDA,NAA),
                     np.array(struct.unpack("d"*nvals_b, f.read(nvals_b * 8))).reshape(NDB,NAB),
                 )
-            states.append(CIstate(m, r, e, X, offset))
+            states.append(CI_State(m, r, e, X, offset))
 
         logger.info(f"Read {n_trans} {"restricted" if restricted else "unrestricted"} cis states.")
         return states
@@ -49,7 +49,7 @@ def parse_cis(file_path: pathlib.Path, logger: logging.Logger) -> List[CIstate]:
 class CISParser(ParserBase):
     file_stream: bool = True
 
-    def parse(self) -> Optional[List[CIstate]]:
+    def parse(self) -> Optional[List[CI_State]]:
         p = self.path / (self.baseName + ".cis")
         result = parse_cis(p, self.logger)
         if isinstance(result, Exception):

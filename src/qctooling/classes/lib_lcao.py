@@ -157,57 +157,122 @@ class Wfn:
         return position(self.xyz.coordinates, [b.asTuple for b in self.basis])
 
     @cached_property
-    def density(self) -> Union[npt.NDArray[np.float64], Tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]]:
-        C_occ = self.o[:,:,None] * self.c
-        if self.c.shape[0] != 1:
-            return (C_occ[0].T @ C_occ[0], C_occ[1].T @ C_occ[1])
-        else:
-            return (C_occ[0]/2).T @ (C_occ[0]/2)
+    def ao_density(self) -> npt.NDArray[np.float64]:
+        return self.c.swapaxes(-1, -2) @ (self.o[..., None] * self.c)
         
-    @cached_property
     def charge(self) -> int:
         n_e = int(np.sum(self.o))
         n_p = sum(elements.index(e) for e in self.xyz.elements)
         return n_e - n_p
 
-    @cached_property
     def spin(self) -> int:
         if self.o.shape[0] == 1:
             return 0
         return int(np.abs(np.sum(self.o[0]) - np.sum(self.o[1])))
 
+    def mo_density_to_ao(self, matrix: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+        """Transform real matrices to the original, nonorthogonal AO basis."""
+        return self.c.swapaxes(-1, -2) @ matrix @ self.c
 
-def _get_tdens(X: npt.NDArray, C: npt.NDArray, offset: int):
-    return C.T[:, offset:offset + X.shape[0]] @ X @ C[offset + X.shape[0]: offset + X.shape[0] + X.shape[1]]
 
 @dataclass(frozen=True)
-class CIstate:
+class CI_State:
     multiplicity: int
     iroot: int
     energy: float
     X: Tuple[npt.NDArray, ...]
     offset: Tuple[int, ...]
 
-    def get_AO_Tdens(self, wfn: Wfn) -> Tuple[npt.NDArray[np.float64], ...]:
-        return tuple(_get_tdens(
-                x,
-                wfn.c[i if wfn.c.shape[0]>= i else 0],
-                self.offset[i],
-            ) for i, x in enumerate(self.X))
+    def _orbital_blocks(self, wfn: Wfn):
+        """Yield (amplitudes, occupied slice, virtual slice) per channel."""
+        n_channel, n_mo, _ = wfn.c.shape
 
+        if len(self.X) != len(self.offset):
+            raise ValueError("Expected one orbital offset per amplitude block.")
+        if n_channel not in (1, 2) or len(self.X) != n_channel:
+            raise ValueError(
+                "Expected one amplitude block per coefficient channel: "
+                "one for RKS, two (alpha, beta) for UKS."
+            )
+
+        for x, start in zip(self.X, self.offset):
+            if x.ndim != 2:
+                raise ValueError("Expected X with shape (n_occ, n_virt).")
+
+            n_occ, n_virt = x.shape
+            virt_start = start + n_occ
+            stop = virt_start + n_virt
+
+            if not 0 <= start <= virt_start <= stop <= n_mo:
+                raise ValueError("Amplitude block lies outside the MO range.")
+
+            yield x, slice(start, virt_start), slice(virt_start, stop)
+
+    def mo_transition_density(self, wfn: Wfn) -> npt.NDArray:
+        """Shape (channel, MO, MO); occupied rows, virtual columns."""
+        n_mo = wfn.c.shape[1]
+        matrices = []
+        for x, occ, virt in self._orbital_blocks(wfn):
+            t = np.zeros((n_mo, n_mo), dtype=x.dtype)
+            t[occ, virt] = x
+            matrices.append(t)
+        return np.stack(matrices)
+
+    def mo_difference_density(self, wfn: Wfn) -> npt.NDArray:
+        """Unrelaxed TDA state-minus-ground density; (channel, MO, MO)."""
+        n_mo = wfn.c.shape[1]
+        matrices = []
+        for x, occ, virt in self._orbital_blocks(wfn):
+            delta = np.zeros((n_mo, n_mo), dtype=x.dtype)
+            delta[virt, virt] = x.T @ x
+            delta[occ, occ] = -(x @ x.T)
+            matrices.append(delta)
+        return np.stack(matrices)
+
+    def ao_transition_density(self, wfn: Wfn) -> npt.NDArray:
+        """Shape (channel, AO, AO); same orientation as the MO matrix."""
+        return wfn.mo_density_to_ao(self.mo_transition_density(wfn))
+
+    def ao_difference_density(self, wfn: Wfn) -> npt.NDArray:
+        """Unrelaxed TDA state-minus-ground density; (channel, AO, AO)."""
+        return wfn.mo_density_to_ao(self.mo_difference_density(wfn))
+
+    def get_AO_Tdens(self, wfn: Wfn) -> Tuple[npt.NDArray[np.float64], ...]:
+        raise DeprecationWarning("Function has been replaced by ao_transition_density")
     def get_MO_Tdens(self, wfn: Wfn) -> Tuple[npt.NDArray[np.float64], ...]:
-        return tuple(np.concat([np.zeros((o,x.shape[1])), x], axis=0) for o, x in zip(self.offset, self.X))
+        raise DeprecationWarning("Function has been replaced by mo_transition_density")
 
     def n_spin_states(self) -> int:
         return len(self.X)
 
+    def n_orb(self) -> int:
+        lengths = [self.offset[i]+sum(self.X[i].shape) for i in range(self.n_spin_states())]
+        assert all(x == lengths[0] for x in lengths), "Malformed CI_State: each spin_state should report same amount of basis functions"
+        return lengths[0]
+
+    
 
 class Excited_State(Protocol):
-    def get_MO_Tdens(self, wfn: Wfn) -> Tuple[npt.NDArray[np.float64], ...]:
+    def ao_transition_density(self, wfn: Wfn) -> npt.NDArray:
+        """Ground-to-state transition density in the AO basis."""
+        ...
+    
+    def mo_transition_density(self, wfn: Wfn) -> npt.NDArray:
+        """Ground-to-state transition density in the MO basis."""
         ...
 
-    def get_AO_Tdens(self, wfn: Wfn) -> Tuple[npt.NDArray[np.float64], ...]:
+    def ao_difference_density(self, wfn: Wfn) -> npt.NDArray:
+        """State-minus-ground electron density in the AO basis."""
+        ...
+
+    def mo_difference_density(self, wfn: Wfn) -> npt.NDArray:
+        """State-minus-ground electron density in the MO basis."""
         ...
 
     def n_spin_states(self) -> int:
         ...
+
+    def n_orb(self) -> int:
+        ...
+
+
